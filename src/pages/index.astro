@@ -1,0 +1,97 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import site from '../data/site.json';
+
+const entries = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order);
+const rows = await Promise.all(
+  entries.map(async (entry) => ({ entry, Content: (await render(entry)).Content })),
+);
+const tags = [...new Set(entries.flatMap((e) => e.data.tags))].sort((a, b) => a.localeCompare(b));
+const updated = new Date().toLocaleDateString('en-CA', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Edmonton' });
+---
+<Base>
+  <main class="sheet">
+    <header class="titleblock">
+      <div class="tb-name"><h1>{site.name}</h1></div>
+      <div class="tb-cell">
+        <span class="tb-label">Studying</span>
+        <span class="tb-value">{site.role}</span>
+      </div>
+      <div class="tb-cell">
+        <span class="tb-label">Updated</span>
+        <span class="tb-value">{updated}</span>
+      </div>
+      <div class="tb-cell tb-now">
+        <span><span class="tb-label" style="display:inline;margin-right:0.6rem">Now</span>{site.now}</span>
+        <button class="theme-toggle" type="button" id="theme-toggle">Dark mode</button>
+      </div>
+    </header>
+
+    <p class="intro">{site.intro}</p>
+
+    <div class="filters" role="group" aria-label="Filter projects by tag">
+      <span class="tb-label">Show</span>
+      <button class="filter" type="button" data-tag="" aria-pressed="true">All</button>
+      {tags.map((t) => <button class="filter" type="button" data-tag={t} aria-pressed="false">{t}</button>)}
+    </div>
+
+    <ul class="register" id="register">
+      {rows.map(({ entry, Content }) => (
+        <li class="row-wrap" style="display:contents">
+          <details class="row" data-tags={entry.data.tags.join('|')}>
+            <summary>
+              <span class="r-title">{entry.data.title}</span>
+              <span class="r-summary">{entry.data.summary}</span>
+              <span class="r-status" data-status={entry.data.status}>{entry.data.status}</span>
+            </summary>
+            <div class="r-body">
+              <Content />
+              {entry.data.tags.length > 0 && <p class="r-tags">{entry.data.tags.join(', ')}</p>}
+              {entry.data.links.length > 0 && (
+                <ul class="r-links">
+                  {entry.data.links.map((l) => <li><a href={l.href}>{l.label}</a></li>)}
+                </ul>
+              )}
+            </div>
+          </details>
+        </li>
+      ))}
+    </ul>
+    <p class="empty" id="empty" hidden>No projects with that tag yet.</p>
+
+    <footer class="foot">
+      <a href={site.github}>GitHub</a>
+    </footer>
+  </main>
+
+  <script>
+    const root = document.documentElement;
+    const toggle = document.getElementById('theme-toggle')!;
+    const label = () => { toggle.textContent = root.dataset.theme === 'dark' ? 'Light mode' : 'Dark mode'; };
+    label();
+    toggle.addEventListener('click', () => {
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try { localStorage.setItem('theme', next); } catch {}
+      label();
+    });
+
+    const buttons = document.querySelectorAll<HTMLButtonElement>('.filter');
+    const rows = document.querySelectorAll<HTMLDetailsElement>('.row');
+    const empty = document.getElementById('empty')!;
+    buttons.forEach((b) =>
+      b.addEventListener('click', () => {
+        const tag = b.dataset.tag ?? '';
+        buttons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        let shown = 0;
+        rows.forEach((r) => {
+          const match = !tag || (r.dataset.tags ?? '').split('|').includes(tag);
+          r.hidden = !match;
+          if (match) shown++;
+        });
+        empty.hidden = shown > 0;
+      }),
+    );
+  </script>
+</Base>
